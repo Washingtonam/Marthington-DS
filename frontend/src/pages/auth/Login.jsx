@@ -46,10 +46,12 @@ export default function Login() {
     } catch (error) {
       console.error("LOGIN SUBMISSION ERROR:", error);
       setLoginMessage(
-        error.response?.data?.message
-        || error.response?.data?.error
-        || error.message
-        || "Sign in failed. Please try again."
+        ["ECONNABORTED", "ETIMEDOUT"].includes(error.code)
+          ? "Sign in is taking longer than expected and timed out. Please try again shortly."
+          : error.response?.data?.message
+            || error.response?.data?.error
+            || error.message
+            || "Sign in failed. Please try again."
       );
       setApprovalBlocked(["ACCOUNT_PENDING_APPROVAL", "ACCOUNT_NOT_APPROVED"].includes(error.response?.data?.code));
     } finally {

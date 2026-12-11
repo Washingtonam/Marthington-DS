@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import api from "../axios";
+import { login } from "../../services/api";
+import { API_TIMEOUT, LOGIN_API_TIMEOUT } from "../../config";
 
 describe("API session handling", () => {
   const originalAdapter = api.defaults.adapter;
@@ -33,5 +35,25 @@ describe("API session handling", () => {
     expect(localStorageMock.removeItem).not.toHaveBeenCalled();
     expect(storage.has("token")).toBe(true);
     expect(storage.has("user")).toBe(true);
+  });
+
+  it("allows login more time than ordinary API requests", async () => {
+    let requestConfig;
+    api.defaults.adapter = async (config) => {
+      requestConfig = config;
+      return {
+        config,
+        data: { token: "session-token", user: { email: "agent@example.com" } },
+        headers: {},
+        status: 200,
+        statusText: "OK",
+      };
+    };
+
+    await login({ email: "agent@example.com", password: "password" });
+
+    expect(requestConfig.timeout).toBe(LOGIN_API_TIMEOUT);
+    expect(LOGIN_API_TIMEOUT).toBeGreaterThan(API_TIMEOUT);
+    expect(api.defaults.timeout).toBe(API_TIMEOUT);
   });
 });

@@ -1,9 +1,10 @@
 import api from "../lib/axios";
+import { LOGIN_API_TIMEOUT } from "../config";
 
 // ==========================================
 // 👤 AUTHENTICATION
 // ==========================================
-export const login = async (credentials) => (await api.post("/api/auth/login", credentials)).data;
+export const login = async (credentials) => (await api.post("/api/auth/login", credentials, { timeout: LOGIN_API_TIMEOUT })).data;
 export const register = async (userData) => (await api.post("/api/auth/register", userData)).data;
 
 // ==========================================
