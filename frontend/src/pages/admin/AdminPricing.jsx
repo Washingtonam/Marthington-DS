@@ -527,12 +527,16 @@ export default function AdminPricing() {
 
       const refreshedServices = await fetchServices();
       const persistedService = refreshedServices.find((service) => service.serviceCode === payload.serviceCode);
+      const persistedFormFields = normalizeFormFields(persistedService?.metadata?.formFields);
       if (
         !persistedService
         || persistedService.commissionType !== payload.commissionType
         || Number(persistedService.commissionValue || 0) !== payload.commissionValue
       ) {
         throw new Error("Service was saved, but its commission rate could not be confirmed in the catalog. Please reload and check before trying again.");
+      }
+      if (JSON.stringify(persistedFormFields) !== JSON.stringify(formFields)) {
+        throw new Error("Service was saved, but its form fields could not be confirmed in the catalog. Please reload and check before trying again.");
       }
 
       setIsCreating(false);

@@ -160,6 +160,38 @@ describe("AdminPricing", () => {
     });
   });
 
+  test("persists edited service form fields and confirms them after reloading the catalog", async () => {
+    renderAdminPricing();
+
+    const serviceCard = (await screen.findAllByRole("button"))
+      .find((button) => button.textContent.includes("No Recordvalidation-noRecord"));
+    fireEvent.click(serviceCard);
+    await screen.findByRole("dialog", { name: "Edit Service" });
+    fireEvent.click(screen.getByRole("button", { name: /Edit form fields/ }));
+
+    const fieldLabel = await screen.findByLabelText("Field Label");
+    fireEvent.change(fieldLabel, { target: { value: "National Identification Number" } });
+    fireEvent.click(screen.getByRole("button", { name: "Done editing form" }));
+    await screen.findByRole("dialog", { name: "Edit Service" });
+    fireEvent.click(screen.getByRole("button", { name: "Save Service" }));
+
+    await waitFor(() => {
+      expect(api.put).toHaveBeenCalledWith(
+        "/api/admin/services/validation-noRecord",
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            formFields: [expect.objectContaining({
+              key: "nin",
+              label: "National Identification Number",
+            })],
+          }),
+        }),
+        expect.any(Object),
+      );
+      expect(window.alert).toHaveBeenCalledWith("Service updated successfully.");
+    });
+  });
+
   test("opens the requested service editor from a deep link", async () => {
     renderAdminPricing("/admin/services-engine/cac?serviceCode=cac-1");
 
@@ -245,6 +277,32 @@ describe("AdminPricing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save Service" }));
 
     await waitFor(() => expect(window.alert).toHaveBeenCalledWith(expect.stringContaining("commission rate could not be confirmed")));
+  });
+
+  test("does not report a service form update as confirmed when the catalog still has old fields", async () => {
+    api.put.mockImplementationOnce((path, payload) => {
+      persistedServices = persistedServices.map((service) => service.serviceCode === payload.serviceCode
+        ? { ...service, commissionType: payload.commissionType, commissionValue: payload.commissionValue }
+        : service);
+      return Promise.resolve({ data: { success: true } });
+    });
+    renderAdminPricing();
+
+    const serviceCard = (await screen.findAllByRole("button"))
+      .find((button) => button.textContent.includes("No Recordvalidation-noRecord"));
+    fireEvent.click(serviceCard);
+    await screen.findByRole("dialog", { name: "Edit Service" });
+    fireEvent.click(screen.getByRole("button", { name: /Edit form fields/ }));
+    fireEvent.change(await screen.findByLabelText("Field Label"), {
+      target: { value: "National Identification Number" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Done editing form" }));
+    await screen.findByRole("dialog", { name: "Edit Service" });
+    fireEvent.click(screen.getByRole("button", { name: "Save Service" }));
+
+    await waitFor(() => expect(window.alert).toHaveBeenCalledWith(
+      expect.stringContaining("form fields could not be confirmed"),
+    ));
   });
 
   test("rejects an invalid catalog price before sending a service update", async () => {

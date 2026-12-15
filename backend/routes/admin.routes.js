@@ -3247,16 +3247,8 @@ router.put("/services/:serviceCode", isSuperAdmin, async (req, res) => {
     if (costError) return res.status(400).json({ success: false, message: costError });
     const commissionError = validateServiceCommission(commissionType, commissionValue);
     if (commissionError) return res.status(400).json({ success: false, message: commissionError });
-    let pricing = null;
-    let catalog = [];
-
-    try {
-      pricing = await Pricing.getPricing();
-      catalog = Array.isArray(pricing.serviceCatalog) ? pricing.serviceCatalog : [];
-    } catch (dbError) {
-      console.warn('ADMIN_SERVICE_UPDATE_FALLBACK_ACTIVE:', dbError.message);
-      catalog = Pricing.getDefaultServiceCatalog ? Pricing.getDefaultServiceCatalog() : [];
-    }
+    const pricing = await Pricing.getPricing();
+    const catalog = Array.isArray(pricing.serviceCatalog) ? [...pricing.serviceCatalog] : [];
 
     const target = catalog.find((service) => service.serviceCode === serviceCode);
 
@@ -3284,13 +3276,9 @@ router.put("/services/:serviceCode", isSuperAdmin, async (req, res) => {
     }
     if (req.body.metadata !== undefined) target.metadata = { ...(target.metadata || {}), ...req.body.metadata };
 
-    if (pricing) {
-      pricing.serviceCatalog = catalog;
-      pricing.markModified('serviceCatalog');
-      await pricing.save();
-    } else if (typeof Pricing.replaceServiceCatalog === 'function') {
-      Pricing.replaceServiceCatalog(catalog);
-    }
+    pricing.serviceCatalog = catalog;
+    pricing.markModified('serviceCatalog');
+    await pricing.save();
 
     return res.json({ success: true, service: target, message: 'Service updated successfully.' });
   } catch (error) {

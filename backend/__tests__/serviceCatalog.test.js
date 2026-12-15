@@ -312,6 +312,77 @@ describe('service catalog API', () => {
     }));
   });
 
+  it('persists updated service form fields and returns them on the next catalog read', async () => {
+    User.findById.mockResolvedValue({
+      id: 'admin-user-1',
+      _id: 'admin-user-1',
+      email: 'admin@xcombinator.com',
+      role: 'super_admin',
+      status: 'active',
+      approvalStatus: 'approved',
+    });
+    const token = makeSuperAdminToken();
+    const pricing = {
+      serviceCatalog: [{
+        serviceCode: 'existing-service',
+        category: 'NIMC',
+        name: 'Existing Service',
+        status: 'active',
+        price: 5000,
+        commissionType: 'FLAT',
+        commissionValue: 0,
+        metadata: { formFields: [{ key: 'nin', label: 'NIN', type: 'text', required: true }] },
+      }],
+      markModified: jest.fn(),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    jest.spyOn(Pricing, 'getPricing').mockResolvedValue(pricing);
+    jest.spyOn(Pricing, 'getServiceCatalog').mockImplementation(async () => pricing.serviceCatalog);
+
+    const updatedFields = [
+      { key: 'nin', label: 'National Identification Number', type: 'text', required: true, options: [] },
+      { key: 'phone', label: 'Phone Number', type: 'text', required: false, options: [] },
+    ];
+    const updateResponse = await request(app)
+      .put('/api/admin/services/existing-service')
+      .auth(token, { type: 'bearer' })
+      .send({ metadata: { formFields: updatedFields } });
+
+    expect(updateResponse.status).toBe(200);
+    expect(pricing.serviceCatalog[0].metadata.formFields).toEqual(updatedFields);
+    expect(pricing.markModified).toHaveBeenCalledWith('serviceCatalog');
+    expect(pricing.save).toHaveBeenCalledTimes(1);
+
+    const catalogResponse = await request(app)
+      .get('/api/admin/services')
+      .auth(token, { type: 'bearer' });
+
+    expect(catalogResponse.status).toBe(200);
+    expect(catalogResponse.body.services[0].metadata.formFields).toEqual(updatedFields);
+  });
+
+  it('fails service updates instead of reporting success when pricing storage is unavailable', async () => {
+    User.findById.mockResolvedValue({
+      id: 'admin-user-1',
+      _id: 'admin-user-1',
+      email: 'admin@xcombinator.com',
+      role: 'super_admin',
+      status: 'active',
+      approvalStatus: 'approved',
+    });
+    jest.spyOn(Pricing, 'getPricing').mockRejectedValue(new Error('database unavailable'));
+    const replaceCatalog = jest.spyOn(Pricing, 'replaceServiceCatalog');
+
+    const response = await request(app)
+      .put('/api/admin/services/existing-service')
+      .auth(makeSuperAdminToken(), { type: 'bearer' })
+      .send({ metadata: { formFields: [{ key: 'phone', label: 'Phone', type: 'text' }] } });
+
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({ success: false, message: 'Failed to update service.' });
+    expect(replaceCatalog).not.toHaveBeenCalled();
+  });
+
   it('preserves commission settings when normalizing Mongoose catalog subdocuments', async () => {
     const pricing = new Pricing({
       serviceCatalog: [{
