@@ -24,6 +24,10 @@ describe("API session handling", () => {
     vi.unstubAllGlobals();
   });
 
+  it("uses the selected backend when no API URL is configured", () => {
+    expect(api.defaults.baseURL).toBe("https://xcombinator.onrender.com");
+  });
+
   it("preserves the session when the server returns forbidden", async () => {
     api.defaults.adapter = (config) => Promise.reject(Object.assign(new Error("Forbidden"), {
       config,

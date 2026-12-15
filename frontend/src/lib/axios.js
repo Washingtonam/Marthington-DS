@@ -1,11 +1,6 @@
 import axios from "axios";
 
-const apiUrl = import.meta.env.VITE_API_URL;
-if (!apiUrl) {
-  throw new Error(
-    "Missing required environment variable VITE_API_URL. Set it to your backend API URL."
-  );
-}
+const apiUrl = import.meta.env.VITE_API_URL || "https://xcombinator.onrender.com";
 
 const api = axios.create({
   // Ensure this points to the root URL (without /api)
