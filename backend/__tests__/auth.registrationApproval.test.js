@@ -157,4 +157,51 @@ describe("agent account approval during registration and login", () => {
     expect(response.status).toBe(200);
     expect(response.body.token).toEqual(expect.any(String));
   });
+
+  it("logs login stage timings without credentials when timing logs are enabled", async () => {
+    const password = "AgentPassword1!";
+    const passwordHash = await bcrypt.hash(password, 10);
+    const originalTimingSetting = process.env.LOGIN_TIMING_LOGS;
+    const timingLog = jest.spyOn(console, "info").mockImplementation(() => {});
+    process.env.LOGIN_TIMING_LOGS = "true";
+    User.findOne.mockResolvedValue({
+      _id: "approved-agent",
+      email: "agent@example.com",
+      phone: "08031234567",
+      password: passwordHash,
+      status: "active",
+      approvalStatus: "approved",
+      role: "user",
+      save: jest.fn().mockResolvedValue(undefined),
+    });
+
+    try {
+      const response = await request(app)
+        .post("/api/auth/login")
+        .send({ email: "agent@example.com", password });
+
+      expect(response.status).toBe(200);
+      const timingCall = timingLog.mock.calls.find(([name]) => name === "LOGIN_TIMING");
+      expect(timingCall).toBeDefined();
+      const [eventName, timings] = timingCall;
+      expect(timings).toEqual(expect.objectContaining({
+        status: 200,
+        totalMs: expect.any(Number),
+        userLookupMs: expect.any(Number),
+        passwordCheckMs: expect.any(Number),
+        lastLoginSaveMs: expect.any(Number),
+        tokenSignMs: expect.any(Number),
+      }));
+      expect(JSON.stringify(timings)).not.toContain(password);
+      expect(JSON.stringify(timings)).not.toContain("agent@example.com");
+      expect(eventName).toBe("LOGIN_TIMING");
+    } finally {
+      timingLog.mockRestore();
+      if (originalTimingSetting === undefined) {
+        delete process.env.LOGIN_TIMING_LOGS;
+      } else {
+        process.env.LOGIN_TIMING_LOGS = originalTimingSetting;
+      }
+    }
+  });
 });

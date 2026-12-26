@@ -2,6 +2,7 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
+const { performance } = require("perf_hooks");
 const { Resend } = require("resend");
 
 // Localized feature path configuration
@@ -126,6 +127,18 @@ router.post("/register", async (req, res) => {
 // 🔐 LOGIN
 // ==============================
 router.post("/login", async (req, res) => {
+  const startedAt = performance.now();
+  const timings = {};
+  res.once("finish", () => {
+    if (process.env.LOGIN_TIMING_LOGS !== "true") return;
+
+    console.info("LOGIN_TIMING", {
+      status: res.statusCode,
+      totalMs: Math.round((performance.now() - startedAt) * 10) / 10,
+      ...timings,
+    });
+  });
+
   try {
     let { email, password } = req.body;
 
@@ -138,7 +151,9 @@ router.post("/login", async (req, res) => {
 
     email = email.toLowerCase().trim();
 
+    let stepStartedAt = performance.now();
     const user = await User.findOne({ email });
+    timings.userLookupMs = Math.round((performance.now() - stepStartedAt) * 10) / 10;
     if (!user) {
       return res.status(400).json({
         error: "Invalid credentials",
@@ -146,7 +161,9 @@ router.post("/login", async (req, res) => {
       });
     }
 
+    stepStartedAt = performance.now();
     const isMatch = await bcrypt.compare(password, user.password);
+    timings.passwordCheckMs = Math.round((performance.now() - stepStartedAt) * 10) / 10;
     if (!isMatch) {
       return res.status(400).json({
         error: "Invalid credentials",
@@ -178,16 +195,20 @@ router.post("/login", async (req, res) => {
       user.role = "super_admin";
     }
 
+    stepStartedAt = performance.now();
     user.lastLogin = new Date();
     await user.save();
+    timings.lastLoginSaveMs = Math.round((performance.now() - stepStartedAt) * 10) / 10;
 
     // Generate JWT Token for seamless frontend storage and cross-platform mobile compatibility
     const JWT_SECRET = process.env.JWT_SECRET || JWT_SECRET_FALLBACK;
+    stepStartedAt = performance.now();
     const token = jwt.sign(
       { id: user._id, email: user.email, role: user.role },
       JWT_SECRET,
       { expiresIn: "7d" } // Token remains active for 7 days
     );
+    timings.tokenSignMs = Math.round((performance.now() - stepStartedAt) * 10) / 10;
 
     res.json({
       message: "Login successful",
